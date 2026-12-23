@@ -277,6 +277,149 @@ select.in{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.o
 /* ===== limited tag for early bird ===== */
 .lim{display:inline-block;margin-left:6px;padding:2px 8px;border-radius:99px;background:rgba(255,59,48,.12);color:#c4281e;font-size:.66rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;vertical-align:middle}
 /* ===================================== */
+
+/* ===================================================================
+   GLASS & RESPONSIVE LAYER
+   Transparent, frosted-glass surfaces over a soft gradient backdrop,
+   plus fluid sizing from phones up to tablets and desktops.
+   =================================================================== */
+:root{
+  --gl-bg:rgba(255,255,255,.46);
+  --gl-bg-strong:rgba(255,255,255,.66);
+  --gl-bg-soft:rgba(255,255,255,.30);
+  --gl-edge:rgba(255,255,255,.62);
+  --gl-shadow:0 8px 32px rgba(31,38,135,.10);
+  --gl-blur:blur(22px) saturate(170%);
+  --g1:rgba(255,255,255,.42);
+  --g2:rgba(120,120,128,.20);
+}
+body{
+  background:linear-gradient(160deg,#e4efff 0%,#f1e9ff 48%,#ffe8f1 100%) fixed;
+  min-height:100vh;
+  overflow-x:hidden;
+}
+body::before,body::after{content:"";position:fixed;z-index:-1;border-radius:50%;filter:blur(70px);opacity:.75;pointer-events:none}
+body::before{width:60vmax;height:60vmax;left:-18vmax;top:-14vmax;background:#8fd0ff}
+body::after{width:54vmax;height:54vmax;right:-18vmax;bottom:-12vmax;background:#ffb8d6}
+
+.app{max-width:520px;padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+
+/* Glass surfaces */
+.sbar,.tb,.bar{background:var(--gl-bg);backdrop-filter:var(--gl-blur);-webkit-backdrop-filter:var(--gl-blur)}
+.search,.fbtn,.chip,.btn.s,.grp,.kpi,.plan-card,.pay-card,.pass,.paybox,.proof,.pr,.trow,.chk-tile,.tt,.urg,.qty,.upload,.seg,.pstrip,.res,.doc .note,.in{
+  background:var(--gl-bg-soft);
+  backdrop-filter:var(--gl-blur);-webkit-backdrop-filter:var(--gl-blur);
+  border:1px solid var(--gl-edge);
+  box-shadow:var(--gl-shadow);
+}
+.trow .in,.pf .in,.paybox .num{background:var(--gl-bg)}
+.seg button.on{background:var(--gl-bg-strong)}
+.qty button{background:var(--gl-bg-strong)}
+.sbar{border-bottom:1px solid var(--gl-edge)}
+.fcard,.psl .ph,.th{border:1px solid var(--gl-edge);box-shadow:var(--gl-shadow)}
+.btn{box-shadow:0 6px 18px rgba(0,122,255,.22)}
+.btn.d{box-shadow:none}
+.btn:disabled{box-shadow:none}
+.chip.on{box-shadow:0 6px 16px rgba(0,122,255,.22)}
+.tt.on{background:rgba(0,122,255,.12)}
+.res.g{background:rgba(52,199,89,.16)}
+.res.a{background:rgba(255,149,0,.18)}
+.res.r{background:rgba(255,59,48,.14)}
+.urg.warn{background:rgba(255,149,0,.16)}
+.urg.hot{background:rgba(255,59,48,.14)}
+.lim{background:rgba(255,59,48,.14);backdrop-filter:blur(8px)}
+.pstrip.wait{background:rgba(255,149,0,.16)}
+.pstrip.ok{background:rgba(52,199,89,.18)}
+.pstrip.no{background:rgba(255,59,48,.14)}
+
+/* Tall glass sheets and full-screen panels */
+.ov{background:rgba(18,22,40,.22);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.sh{
+  width:min(520px,100%);
+  background:rgba(255,255,255,.66);
+  backdrop-filter:var(--gl-blur);-webkit-backdrop-filter:var(--gl-blur);
+  border:1px solid var(--gl-edge);border-bottom:0;
+  box-shadow:0 -12px 40px rgba(31,38,135,.16);
+}
+#detail,#page{
+  background:rgba(255,255,255,.52);
+  backdrop-filter:var(--gl-blur);-webkit-backdrop-filter:var(--gl-blur);
+}
+.dbd{background:var(--gl-bg-strong);backdrop-filter:var(--gl-blur);-webkit-backdrop-filter:var(--gl-blur);border-top:1px solid var(--gl-edge)}
+.bk{background:rgba(255,255,255,.55);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--gl-edge)}
+.xb{background:rgba(255,255,255,.55)}
+.toast{background:rgba(28,28,30,.72);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.14)}
+
+/* Floating glass tab bar */
+.tb{
+  bottom:calc(10px + var(--sb));
+  width:min(480px,calc(100% - 24px));
+  border:1px solid var(--gl-edge);
+  border-radius:24px;
+  box-shadow:var(--gl-shadow);
+  padding:6px 4px;
+}
+.tb button{padding:6px 0;border-radius:16px}
+.tb button.on{background:rgba(0,122,255,.12)}
+.app{padding-bottom:calc(110px + var(--sb))}
+
+/* Fluid sizing */
+h1.lt{font-size:clamp(1.7rem,6.2vw,2.1rem)}
+.dbd h1{font-size:clamp(1.4rem,5.6vw,1.8rem)}
+.doc h1{font-size:clamp(1.5rem,5.5vw,1.85rem)}
+.brand .logo{width:clamp(76px,28vw,110px);height:clamp(76px,28vw,110px)}
+.fcard{flex:0 0 min(82%,360px)}
+.dimg{height:clamp(200px,40vh,300px)}
+.th{width:clamp(64px,22vw,88px);height:clamp(64px,22vw,88px)}
+.sk-th{width:clamp(64px,22vw,88px);height:clamp(64px,22vw,88px)}
+img{max-width:100%}
+.doc h1,.dbd h1,h1.lt{overflow-wrap:anywhere}
+.rb b,.rb span{max-width:100%}
+.kpi b{font-size:clamp(1.05rem,4.6vw,1.3rem)}
+
+/* Tablets and up */
+@media (min-width:768px){
+  .app{max-width:600px}
+  .sh,.tb,#detail,#page{width:min(600px,100%)}
+  .tb{width:min(560px,calc(100% - 24px))}
+  .fcard{flex-basis:min(44%,380px)}
+  .dimg{height:340px}
+}
+
+/* Small phones */
+@media (max-width:380px){
+  .pg{padding:0 14px}
+  .sbar{margin:0 -14px 6px;padding:6px 14px 8px;gap:8px}
+  .chips{margin:0 -14px;padding-left:14px;padding-right:14px}
+  .car{margin:0 -14px;padding:0 14px 4px}
+  .ps{margin:0 -14px}
+  .two{grid-template-columns:1fr}
+  .trow{flex-wrap:wrap}
+  .trow .in.n,.trow .in.p,.trow .in.q,.trow .in.d{flex:1 1 40%}
+  .trow .btn{margin-left:auto}
+  .sh{padding-left:16px;padding-right:16px}
+  .dbd{padding-left:16px;padding-right:16px}
+  .doc{padding-left:16px;padding-right:16px}
+  .bar{padding-left:16px;padding-right:16px;flex-wrap:wrap}
+  .bar .btn{max-width:none;width:100%}
+  .pass .pt{padding:16px}
+  .tb button{font-size:.62rem}
+  .gi{padding:12px 14px;gap:10px}
+  .acts .btn{flex:1 1 auto}
+}
+
+/* Accessibility & older browsers */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .sbar,.tb,.bar,.sh,#detail,#page,.dbd,.grp,.search,.chip,.in,.kpi,.plan-card,.pay-card,.pass,.urg,.res{background:rgba(255,255,255,.94)}
+}
+@media (prefers-reduced-transparency:reduce){
+  .sbar,.tb,.bar,.sh,#detail,#page,.dbd,.grp,.search,.chip,.in,.kpi,.plan-card,.pay-card,.pass,.urg,.res,.toast{
+    backdrop-filter:none;-webkit-backdrop-filter:none;background:#fff
+  }
+}
+@media (prefers-reduced-motion:reduce){
+  body::before,body::after{filter:none}
+}
 </style>
 </head>
 <body>
@@ -348,6 +491,7 @@ select.in{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.o
   ✓ Plan pricing + commission now sync from settings (admin changes propagate)
   ✓ Checkout urgency: live stock per ticket type, low-stock warnings, sales-close countdown
   ✓ "Limited tickets" tag on early bird ticket types at checkout
+  ✓ Glass (frosted) surfaces over a soft gradient, with responsive sizing from phones to tablets
   ✓ Mobile money network detected automatically from the phone number (MTN, Airtel, Zamtel)
   ✓ Organiser sets per ticket type when sales stop (days before the event); closed tiers show as Sales closed
   ===================================*/
