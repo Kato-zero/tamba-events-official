@@ -129,7 +129,7 @@ textarea.in{min-height:90px;resize:vertical}
 .upload img{width:100%;height:190px;object-fit:cover;display:block}
 .trow{display:flex;gap:8px;align-items:center;background:var(--g1);border-radius:14px;padding:8px;margin-bottom:8px}
 .trow .in{background:#fff;padding:10px;font-size:.9rem;min-width:0}
-.trow .in.n{flex:1.5}.trow .in.p,.trow .in.q{flex:1}
+.trow .in.n{flex:1.5}.trow .in.p,.trow .in.q,.trow .in.d{flex:1}
 .trow .btn{width:40px;height:40px;padding:0;border-radius:11px;flex-shrink:0}
 .ocard{border-bottom:1px solid var(--sep);padding:14px 0}
 .ocard:last-child{border:0}
@@ -261,6 +261,22 @@ select.in{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.o
 .pay-status.ps-awaiting{background:rgba(255,149,0,.16);color:#a55a00}
 .pay-status.ps-declined{background:rgba(255,59,48,.12);color:#c4281e}
 /* ==================================================== */
+
+/* ===== checkout urgency ===== */
+.urg{border-radius:14px;padding:12px 14px;margin:0 0 12px;font-size:.88rem;line-height:1.45;background:var(--g1);color:var(--t2)}
+.urg b{font-weight:700;color:inherit}
+.urg.warn{background:rgba(255,149,0,.14);color:#a55a00}
+.urg.hot{background:rgba(255,59,48,.12);color:#c4281e}
+.urg-bar{height:6px;border-radius:99px;background:rgba(0,0,0,.08);overflow:hidden;margin-top:8px}
+.urg-bar i{display:block;height:100%;background:currentColor;transition:width .4s}
+.urg-timer{font-variant-numeric:tabular-nums;font-weight:700;color:inherit}
+.urg.hot .urg-timer,.urg.hot b{animation:urgPulse 1.4s ease-in-out infinite}
+@keyframes urgPulse{0%,100%{opacity:1}50%{opacity:.55}}
+/* ============================ */
+
+/* ===== limited tag for early bird ===== */
+.lim{display:inline-block;margin-left:6px;padding:2px 8px;border-radius:99px;background:rgba(255,59,48,.12);color:#c4281e;font-size:.66rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;vertical-align:middle}
+/* ===================================== */
 </style>
 </head>
 <body>
@@ -330,6 +346,10 @@ select.in{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.o
   ✓ Ticket downloads as PNG images, plus organiser backups (CSV, JSON, on-device copy)
   ✓ Connected to Supabase (accounts, events, tickets, payouts, plan requests)
   ✓ Plan pricing + commission now sync from settings (admin changes propagate)
+  ✓ Checkout urgency: live stock per ticket type, low-stock warnings, sales-close countdown
+  ✓ "Limited tickets" tag on early bird ticket types at checkout
+  ✓ Mobile money network detected automatically from the phone number (MTN, Airtel, Zamtel)
+  ✓ Organiser sets per ticket type when sales stop (days before the event); closed tiers show as Sales closed
   ===================================*/
 
 /* ---------- SUPABASE CONNECTION ----------
@@ -1088,7 +1108,7 @@ function openEv(id, fromHistory) {
     <div class="gi">${I("pin")}<span>${esc(e.venue)}, ${esc(e.city)}</span></div>
   </div>
   <h2 class="h2">Tickets</h2>
-  <div class="grp">${(e.tiers || []).map(t => `<div class="gi"><span>${esc(t.name)}<small>${t.qty - t.sold <= 0 ? "Sold out" : (t.qty - t.sold) + " left"}</small></span><span class="sp">${+t.price === 0 ? "Free" : money(t.price)}</span></div>`).join("") || `<div class="gi"><span>No ticket types</span></div>`}</div>
+  <div class="grp">${(e.tiers || []).map(t => `<div class="gi"><span>${esc(t.name)}<small>${t.qty - t.sold <= 0 ? "Sold out" : !tierOpen(e, t) ? "Sales closed" : (t.qty - t.sold) + " left"}</small></span><span class="sp">${+t.price === 0 ? "Free" : money(t.price)}</span></div>`).join("") || `<div class="gi"><span>No ticket types</span></div>`}</div>
   ${e.tagline ? `<h2 class="h2">About</h2><p class="desc">${esc(e.tagline)}</p>` : ""}
   ${pr.length ? `<h2 class="h2">Presenters</h2><div class="ps"><div class="pst" id="pst">${pr.map(x => `<div class="psl"><div class="ph"><img src="${x.img || pimg(x.name)}" alt="${esc(x.name)}" loading="lazy"></div><b>${esc(x.name)}</b>${x.role ? `<small>${esc(x.role)}</small>` : ""}</div>`).join("")}</div><div class="dots">${pr.map(() => "<i></i>").join("")}</div></div>` : ""}
   <h2 class="h2">${e.tagline || pr.length ? "Full description" : "About"}</h2>
@@ -1284,6 +1304,85 @@ window.addEventListener("popstate", ev => {
   else { closeEv(true); }
 });
 
+/* ---------- CHECKOUT URGENCY (based on real stock and event time) ---------- */
+function urgencyLevel(left, qty) {
+  if (left <= 0) return "out";
+  if (left <= 5 || (qty && left / qty <= 0.1)) return "hot";
+  if (qty && left / qty <= 0.25) return "warn";
+  return "";
+}
+
+function fmtCountdown(ms) {
+  if (ms <= 0) return "now";
+  const s = Math.floor(ms / 1000);
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60), sec = s % 60;
+  if (d > 0) return `${d}d ${h}h ${m}m`;
+  if (h > 0) return `${h}h ${m}m ${String(sec).padStart(2, "0")}s`;
+  return `${m}m ${String(sec).padStart(2, "0")}s`;
+}
+
+function urgencyHTML(e, t) {
+  if (!tierOpen(e, t)) return `<div class="urg hot"><b>Sales for ${esc(t.name)} have closed.</b> Choose another ticket type.</div>`;
+  const qty = +t.qty || 0, sold = +t.sold || 0, left = qty - sold;
+  const lvl = urgencyLevel(left, qty);
+  const pctSold = qty ? Math.min(100, Math.round(sold / qty * 100)) : 0;
+  const noun = left === 1 ? "ticket" : "tickets";
+
+  const msg = lvl === "out" ? `<b>Sold out.</b> Choose another ticket type.`
+    : lvl === "hot" ? `<b>Almost gone!</b> Only ${left} ${esc(t.name)} ${noun} left at this price.`
+    : lvl === "warn" ? `<b>Selling fast.</b> ${left} of ${qty} ${esc(t.name)} ${noun} remain.`
+    : `${left} of ${qty} ${esc(t.name)} ${noun} remain.`;
+
+  const start = e.date ? new Date(`${e.date}T${e.time || "00:00"}`) : null;
+  const closeAt = tierCloseAt(e, t);
+  const endAt = closeAt || start;
+  const timer = endAt && !isNaN(endAt) && endAt > new Date()
+    ? `<div style="margin-top:6px">${closeAt ? "This price ends in" : "Sales close when the event starts in"} <span class="urg-timer" data-start="${endAt.toISOString()}"></span></div>`
+    : "";
+
+  return `<div class="urg ${lvl === "out" ? "hot" : lvl}">
+    <div>${msg}${timer}</div>
+    ${qty ? `<div class="urg-bar" aria-label="${pctSold}% sold"><i style="width:${pctSold}%"></i></div>` : ""}
+  </div>`;
+}
+
+function startUrgTimers(root) {
+  const tick = () => {
+    if (!root.isConnected) return clearInterval(id);
+    root.querySelectorAll(".urg-timer").forEach(el => {
+      el.textContent = fmtCountdown(new Date(el.dataset.start) - Date.now());
+    });
+  };
+  const id = setInterval(tick, 1000);
+  tick();
+}
+/* ------------------------------------------------------------------------ */
+
+/* ---------- MOBILE MONEY NETWORK DETECTION ----------
+   Zambian prefixes after the leading 0 (or after country code 260):
+   MTN 096 / 076 / 056 · Airtel 097 / 077 / 057 · Zamtel 095 / 075 / 055 */
+const NET_PREFIX = { "096": "MTN", "076": "MTN", "056": "MTN", "097": "Airtel", "077": "Airtel", "057": "Airtel", "095": "Zamtel", "075": "Zamtel", "055": "Zamtel" };
+function detectNetwork(phone) {
+  let d = String(phone || "").replace(/\D/g, "");
+  if (d.startsWith("00")) d = d.slice(2);
+  if (d.startsWith("260")) d = d.slice(3);
+  if (d.length === 9) d = "0" + d;
+  return NET_PREFIX[d.slice(0, 3)] || null;
+}
+/* ---------- TICKET SALE WINDOWS ----------
+   Organiser sets close_days per ticket type = stop selling N days before the event.
+   null / blank = sell until the event starts. */
+function tierCloseAt(e, t) {
+  if (!e.date || t.close_days == null || t.close_days === "") return null;
+  const d = new Date(`${e.date}T${e.time || "00:00"}`);
+  if (isNaN(d)) return null;
+  d.setDate(d.getDate() - (+t.close_days));
+  return d;
+}
+const tierOpen = (e, t) => { const c = tierCloseAt(e, t); return !c || c > new Date(); };
+const isEarlyBird = t => /early\s*-?\s*bird/i.test(t.name || "");
+
 function buy(id) {
   needAuth(() => {
     const e = ALL.find(x => x.id === id);
@@ -1292,9 +1391,10 @@ function buy(id) {
     if (ended(e)) return toast("This event has ended");
     if (!(e.tiers || []).length) return toast("No tickets available for this event");
     if (left(e) <= 0) return toast("Sold out");
+    if (!e.tiers.some(t => t.qty - t.sold > 0 && tierOpen(e, t))) return toast("Ticket sales are closed");
 
-    let ti = Math.max(0, e.tiers.findIndex(t => t.qty - t.sold > 0));
-    let qty = 1, pay = "MTN", nm = me.name || "", ph = me.phone || "";
+    let ti = Math.max(0, e.tiers.findIndex(t => t.qty - t.sold > 0 && tierOpen(e, t)));
+    let qty = 1, pay = detectNetwork(me.phone || "") || "MTN", nm = me.name || "", ph = me.phone || "";
     let proof = "", pref = "";
     const m = sheet(""), g = s => m.querySelector(s);
 
@@ -1305,13 +1405,14 @@ function buy(id) {
 
       g(".sh").innerHTML = `<div class="grab"></div>` + sh("Get tickets", esc(e.title) + " · " + fdate(e.date)) +
         `<div class="fld"><label>Choose ticket type</label>${e.tiers.map((x, i) =>
-          `<button class="tt ${i === ti ? "on" : ""}" data-ti="${i}" ${x.qty - x.sold <= 0 ? "disabled" : ""}>
+          `<button class="tt ${i === ti ? "on" : ""}" data-ti="${i}" ${x.qty - x.sold <= 0 || !tierOpen(e, x) ? "disabled" : ""}>
             <span class="rd"></span>
-            <span class="tn">${esc(x.name)}<small>${x.qty - x.sold <= 0 ? "Sold out" : (x.qty - x.sold) + " left"}</small></span>
+            <span class="tn">${esc(x.name)}${isEarlyBird(x) && x.qty - x.sold > 0 && tierOpen(e, x) ? ` <span class="lim">Limited tickets</span>` : ""}<small>${x.qty - x.sold <= 0 ? "Sold out" : !tierOpen(e, x) ? "Sales closed" : (x.qty - x.sold) + " left"}</small></span>
             <b>${+x.price === 0 ? "Free" : money(x.price)}</b></button>`).join("")}</div>
+        ${urgencyHTML(e, t)}
         <div class="fld"><label>Quantity · ${av} left</label><div class="qty"><button id="qm" aria-label="Fewer">${I("minus")}</button><b>${qty}</b><button id="qp" aria-label="More">${I("plus")}</button></div></div>
         <div class="fld"><label>Full name</label><input class="in" id="bn" value="${esc(nm)}" autocomplete="name"></div>
-        <div class="fld"><label>WhatsApp number</label><input class="in" id="bp" type="tel" value="${esc(ph)}" placeholder="0977 123 456" autocomplete="tel"></div>
+        <div class="fld"><label>WhatsApp number</label><input class="in" id="bp" type="tel" value="${esc(ph)}" placeholder="0977 123 456" autocomplete="tel"><small id="netinfo" class="hint" style="margin-top:6px;color:var(--ac)">${!direct && detectNetwork(ph) ? "Detected network: " + detectNetwork(ph) : ""}</small></div>
         ${direct ? `<div class="paybox"><small>Send payment to</small><div class="amt">${money(tot)}</div>
             <div class="num"><b>${esc(info.network)} · ${esc(info.phone)}</b><button type="button" id="cpn">${I("copy")}Copy</button></div>
             ${info.name ? `<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--sep)"><small style="display:block;margin-bottom:2px">Account name</small><b style="font-size:.95rem">${esc(info.name)}</b></div>` : ""}</div>
@@ -1328,7 +1429,16 @@ function buy(id) {
           <a href="#" onclick="openPage('refunds');return false" style="color:var(--ac)">Refund Policy</a>.</p>`;
 
       g("#bn").oninput = x => { nm = x.target.value };
-      g("#bp").oninput = x => { ph = x.target.value };
+      g("#bp").oninput = x => {
+        ph = x.target.value;
+        const d = detectNetwork(ph);
+        if (d) {
+          pay = d;
+          m.querySelectorAll("[data-p]").forEach(b => b.classList.toggle("on", b.dataset.p === d));
+        }
+        const info = g("#netinfo");
+        if (info) info.textContent = !direct && d ? "Detected network: " + d : "";
+      };
 
       if (direct) {
         const cpn = g("#cpn");
@@ -1354,6 +1464,7 @@ function buy(id) {
       m.querySelectorAll("[data-p]").forEach(b => { b.onclick = () => { pay = b.dataset.p; draw() }; });
 
       g("#pay").onclick = async () => {
+        if (!tierOpen(e, t)) { draw(); return toast("Sales for this ticket have closed"); }
         if (nm.trim().length < 2) return toast("Enter your name");
         if (!isValidPhone(ph)) return toast("Enter a valid WhatsApp number");
         if (direct && !proof) return toast("Upload a screenshot of your payment");
@@ -1424,6 +1535,7 @@ function buy(id) {
         }
       };
     };
+    startUrgTimers(m);
     draw();
   });
 }
@@ -1789,7 +1901,7 @@ async function checkCode(code, evId) {
     const { data: t } = await db.from("tickets").select("*").eq("code", code).maybeSingle();
     if (!t) return { s: "nf" };
     if (t.event_id !== evId) return { s: "wrong", t };
-        if (t.pay_status === "awaiting" || t.pay_status === "declined") return { s: "unpaid", t };
+    if (t.pay_status === "awaiting" || t.pay_status === "declined") return { s: "unpaid", t };
     if (adm(t) >= t.qty) return { s: "used", t };
     return { s: "ok", t };
   } catch (e) { console.error("checkCode error:", e); return { s: "err", msg: "Could not check ticket" }; }
@@ -1814,7 +1926,7 @@ const res = (c, h, body, extra = "") => `<div class="res ${c}"><b>${h}</b><span>
 
 async function showRes(el, r, code, after) {
   const t = r.t;
-    if (r.s === "unpaid") return void (el.innerHTML = res("r", t.pay_status === "declined" ? "Payment declined" : "Payment not confirmed", `<b style="display:inline">${esc(t.buyer_name)}</b><br>${esc(t.tier)} · ${t.qty} ticket${t.qty > 1 ? "s" : ""}`));
+  if (r.s === "unpaid") return void (el.innerHTML = res("r", t.pay_status === "declined" ? "Payment declined" : "Payment not confirmed", `<b style="display:inline">${esc(t.buyer_name)}</b><br>${esc(t.tier)} · ${t.qty} ticket${t.qty > 1 ? "s" : ""}`));
   if (r.s === "nf") return void (el.innerHTML = res("r", "Ticket not found", `No ticket matches ${esc(code)}`));
   if (r.s === "wrong") return void (el.innerHTML = res("r", "Wrong event", `This ticket is for <b style="display:inline">${esc(t.event_title)}</b> on ${fdate(t.date)}`));
   if (r.s === "used") {
@@ -2201,7 +2313,7 @@ function openEditor(id) {
     const e = id ? MINE.find(x => x.id === id) : null;
     if (id && !e) return toast("Event not found");
 
-       const D = e
+    const D = e
       ? { title: e.title, category: e.category, city: e.city, venue: e.venue, date: e.date, time: e.time,
           desc: e.description || "", tagline: e.tagline || "", featured: !!e.featured,
           featuredStatus: e.featured_status || (e.featured ? "approved" : "none"),
@@ -2253,7 +2365,7 @@ function openEditor(id) {
           </label>
           <p class="hint">${featHint}</p>
         </div>
-                <h2 class="h2" style="margin-top:8px">Payments</h2>
+        <h2 class="h2" style="margin-top:8px">Payments</h2>
         <div class="seg"><button data-pm="app" class="${D.payMethod === "app" ? "on" : ""}">Through the app</button><button data-pm="direct" class="${D.payMethod === "direct" ? "on" : ""}">Direct to me</button></div>
         ${D.payMethod === "direct"
           ? `<div class="fld"><label>Network</label><div class="seg">${PAY_NETWORKS.map(n => `<button data-pn="${n}" class="${n === D.payNetwork ? "on" : ""}">${n}</button>`).join("")}</div></div>
@@ -2263,10 +2375,12 @@ function openEditor(id) {
           : `<p class="hint">Guests pay inside Tamba.Events and tickets are confirmed automatically.</p>`}
         <h2 class="h2" style="margin-top:8px">Tickets</h2>
         <p class="sub">Use 0 for free tickets. ${effFee() === 0 ? "No commission on your current plan." : "A " + effFee() + "% platform fee applies on your current plan."}</p>
+        <p class="hint">Days before: stop selling that ticket this many days before the event (e.g. 30 for an early bird that ends a month out). Leave blank to sell until the event starts.</p>
         ${T.map((t, i) => `<div class="trow">
           <input class="in n" data-t="${i}" data-f="name" placeholder="Name" value="${esc(t.name)}">
           <input class="in p" type="number" inputmode="numeric" min="0" data-t="${i}" data-f="price" placeholder="Price" value="${t.price}">
           <input class="in q" type="number" inputmode="numeric" min="1" data-t="${i}" data-f="qty" placeholder="Qty" value="${t.qty}">
+          <input class="in d" type="number" inputmode="numeric" min="0" data-t="${i}" data-f="close_days" placeholder="Days before" value="${t.close_days ?? ""}">
           <button class="btn d sm" data-rm="${i}" ${T.length === 1 || t.sold > 0 ? "disabled" : ""} aria-label="Remove ticket type">${I("trash")}</button></div>`).join("")}
         <button class="btn s b" id="at" style="margin-bottom:14px">${I("plus")}Add ticket type</button>
         <button class="btn b" id="sv">${e ? "Save changes" : "Publish event"}</button>
@@ -2285,7 +2399,7 @@ function openEditor(id) {
       m.querySelectorAll("[data-pr]").forEach(b => b.onclick = () => { PR.splice(+b.dataset.pr, 1); draw() });
       m.querySelectorAll("[data-pi]").forEach(i => i.onchange = () => shrink(i.files[0], 400, u => { PR[i.dataset.pi].img = u; draw() }));
       g("#ap").onclick = () => { PR.push({ name: "", role: "", img: "" }); draw() };
-            m.querySelectorAll("[data-pm]").forEach(b => b.onclick = () => { D.payMethod = b.dataset.pm; draw() });
+      m.querySelectorAll("[data-pm]").forEach(b => b.onclick = () => { D.payMethod = b.dataset.pm; draw() });
       m.querySelectorAll("[data-pn]").forEach(b => b.onclick = () => { D.payNetwork = b.dataset.pn; draw() });
       g("#fi").onchange = pick;
       g("#sv").onclick = save;
@@ -2351,20 +2465,20 @@ function openEditor(id) {
           time: D.time,
           description: D.desc.trim(),
           img,
-          tiers: T.map(t => ({ name: t.name.trim(), price: +t.price || 0, qty: +t.qty, sold: t.sold || 0 })),
+          tiers: T.map(t => ({ name: t.name.trim(), price: +t.price || 0, qty: +t.qty, sold: t.sold || 0, close_days: (t.close_days === "" || t.close_days == null) ? null : Math.max(0, Math.floor(+t.close_days)) })),
           featured,
           featured_status: featuredStatus,
           featured_requested_at: requestedAt,
           tagline: D.tagline.trim(),
           presenters: PR.filter(x => String(x.name).trim()).map(x => ({ name: x.name.trim(), role: (x.role || "").trim(), img: x.img || "" })),
-                    status: "live",
+          status: "live",
           pay_method: D.payMethod,
           pay_network: D.payNetwork,
           pay_phone: sanitizePhone(D.payPhone),
           pay_name: D.payName.trim()
         };
-                const { error } = await saveEventRow(ev, !!e);
-                 if (error) { btn.disabled = false; return toast(error.message) }
+        const { error } = await saveEventRow(ev, !!e);
+        if (error) { btn.disabled = false; return toast(error.message) }
         m.close();
         toast(e ? "Event updated" : "Event published");
         await loadAll();
@@ -2411,7 +2525,7 @@ function openPayoutRequest() {
     if (bal <= 0) return toast("No funds available to pay out yet");
 
     const m = sheet(""), g = s => m.querySelector(s);
-    let amt = bal, net = "MTN", ph = me.phone || "", nm = me.name || "";
+    let amt = bal, net = detectNetwork(me.phone || "") || "MTN", ph = me.phone || "", nm = me.name || "";
 
     const draw = () => {
       g(".sh").innerHTML = `<div class="grab"></div>` +
@@ -2422,14 +2536,23 @@ function openPayoutRequest() {
            <div class="seg">${["MTN", "Airtel", "Zamtel"].map(p =>
              `<button data-n="${p}" class="${p === net ? "on" : ""}">${p}</button>`).join("")}</div></div>
          <div class="fld"><label>Mobile money number</label>
-           <input class="in" id="pp" type="tel" value="${esc(ph)}" placeholder="0977 123 456" autocomplete="tel"></div>
+           <input class="in" id="pp" type="tel" value="${esc(ph)}" placeholder="0977 123 456" autocomplete="tel"><small id="pnetinfo" class="hint" style="margin-top:6px;color:var(--ac)">${detectNetwork(ph) ? "Detected network: " + detectNetwork(ph) : ""}</small></div>
          <div class="fld"><label>Account name</label>
            <input class="in" id="pn" value="${esc(nm)}" autocomplete="name"></div>
          <button class="btn b" id="psub">Submit payout request</button>
          <p class="hint c">Payouts are verified before they are sent.</p>`;
 
       g("#pa").oninput = e => { amt = e.target.value };
-      g("#pp").oninput = e => { ph = e.target.value };
+      g("#pp").oninput = e => {
+        ph = e.target.value;
+        const d = detectNetwork(ph);
+        if (d) {
+          net = d;
+          m.querySelectorAll("[data-n]").forEach(b => b.classList.toggle("on", b.dataset.n === d));
+        }
+        const info = g("#pnetinfo");
+        if (info) info.textContent = d ? "Detected network: " + d : "";
+      };
       g("#pn").oninput = e => { nm = e.target.value };
       m.querySelectorAll("[data-n]").forEach(b => b.onclick = () => { net = b.dataset.n; draw() });
       g("#psub").onclick = submitPayout;
