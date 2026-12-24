@@ -420,6 +420,17 @@ img{max-width:100%}
 @media (prefers-reduced-motion:reduce){
   body::before,body::after{filter:none}
 }
+
+/* ===== navigation buttons ===== */
+.pgnav{padding:calc(var(--st) + 12px) 0 0}
+.pgnav + h1.lt{padding-top:12px}
+.navbtn{display:inline-flex;align-items:center;gap:6px;padding:8px 16px 8px 10px;border-radius:99px;background:var(--gl-bg-strong);border:1px solid var(--gl-edge);box-shadow:var(--gl-shadow);color:var(--ac);font-weight:600;font-size:.9rem;backdrop-filter:var(--gl-blur);-webkit-backdrop-filter:var(--gl-blur)}
+.navbtn:active{opacity:.7;transform:scale(.97)}
+.navbtn .i{width:18px;height:18px}
+.bk{width:auto;height:40px;padding:0 16px 0 10px;border-radius:99px;display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:.9rem;color:var(--ac);cursor:pointer}
+.bk .i{width:18px;height:18px}
+.bk:active{opacity:.7}
+/* ============================== */
 </style>
 </head>
 <body>
@@ -491,6 +502,8 @@ img{max-width:100%}
   ✓ Plan pricing + commission now sync from settings (admin changes propagate)
   ✓ Checkout urgency: live stock per ticket type, low-stock warnings, sales-close countdown
   ✓ "Limited tickets" tag on early bird ticket types at checkout
+  ✓ Phone back button returns to the previous screen (tabs, events, pages, sheets)
+  ✓ Visible Back buttons on every section, event and page
   ✓ Glass (frosted) surfaces over a soft gradient, with responsive sizing from phones to tablets
   ✓ Mobile money network detected automatically from the phone number (MTN, Airtel, Zamtel)
   ✓ Organiser sets per ticket type when sales stop (days before the event); closed tiers show as Sales closed
@@ -595,7 +608,7 @@ function paymentPending(t) {
   const m = sheet(sh("Payment submitted", "Your screenshot has been sent to the organiser.") +
     `<div class="pstrip wait">${I("clock")}<div><b>Waiting for the organiser to confirm</b><br>${esc(t.event_title)} · ${esc(t.tier)} × ${t.qty} · ${money(t.total)}</div></div>
      <button class="btn b" id="ppv" style="margin-top:12px">View my tickets</button>`);
-  m.querySelector("#ppv").onclick = () => { m.close(); closeEv(); go("tix") };
+  m.querySelector("#ppv").onclick = () => { m.close(); navTo("tix") };
 }
 
 /* Organiser side: approve or decline direct payments */
@@ -799,6 +812,10 @@ function sheet(html) {
     if (e.target === o || e.target.closest("[data-x]")) o.close();
   };
   document.body.appendChild(o);
+  const cur = history.state || {};
+  const st = { v: cur.v, i: (cur.i || 0) + 1, sheet: 1 };
+  try { history.pushState(st, "", location.href); } catch (e) { console.warn("sheet history failed:", e); }
+  curState = st;
   return o;
 }
 
@@ -1119,9 +1136,7 @@ function drawTabs() {
 $("#tb").addEventListener("click", e => {
   const b = e.target.closest("button");
   if (!b) return;
-  closeEv();
-  stopScanner();
-  go(b.dataset.t);
+  navTo(b.dataset.t);
 }, { passive: true });
 
 function go(t) {
@@ -1239,7 +1254,7 @@ function openEv(id, fromHistory) {
   const e = ALL.find(x => x.id === id);
   if (!e) return toast("Event not found");
   const dis = ended(e) || left(e) <= 0, p = minP(e), pr = e.presenters || [];
-  $("#detail").innerHTML = `<div class="bkw"><button class="bk" onclick="closeEv()" aria-label="Back">${I("back")}</button></div>
+  $("#detail").innerHTML = `<div class="bkw"><button class="bk" onclick="navBack()" aria-label="Back">${I("back")}<span>Back</span></button></div>
   <div class="dimg">${e.img ? `<img src="${e.img}" alt="" loading="lazy">` : I("ticket")}</div>
   <div class="dbd"><span class="cat">${esc(e.category)}</span><h1>${esc(e.title)}</h1>
   <div style="display:flex;gap:8px;margin-bottom:16px">
@@ -1252,7 +1267,7 @@ function openEv(id, fromHistory) {
     <div class="gi">${I("pin")}<span>${esc(e.venue)}, ${esc(e.city)}</span></div>
   </div>
   <h2 class="h2">Tickets</h2>
-  <div class="grp">${(e.tiers || []).map(t => `<div class="gi"><span>${esc(t.name)}<small>${t.qty - t.sold <= 0 ? "Sold out" : !tierOpen(e, t) ? "Sales closed" : (t.qty - t.sold) + " left"}</small></span><span class="sp">${+t.price === 0 ? "Free" : money(t.price)}</span></div>`).join("") || `<div class="gi"><span>No ticket types</span></div>`}</div>
+  <div class="grp">${(e.tiers || []).map(t => `<div class="gi"><span>${esc(t.name)}${isEarlyBird(t) && t.qty - t.sold > 0 && tierOpen(e, t) ? ` <span class="lim">Limited tickets</span>` : ""}<small>${t.qty - t.sold <= 0 ? "Sold out" : !tierOpen(e, t) ? "Sales closed" : (t.qty - t.sold) + " left"}</small></span><span class="sp">${+t.price === 0 ? "Free" : money(t.price)}</span></div>`).join("") || `<div class="gi"><span>No ticket types</span></div>`}</div>
   ${e.tagline ? `<h2 class="h2">About</h2><p class="desc">${esc(e.tagline)}</p>` : ""}
   ${pr.length ? `<h2 class="h2">Presenters</h2><div class="ps"><div class="pst" id="pst">${pr.map(x => `<div class="psl"><div class="ph"><img src="${x.img || pimg(x.name)}" alt="${esc(x.name)}" loading="lazy"></div><b>${esc(x.name)}</b>${x.role ? `<small>${esc(x.role)}</small>` : ""}</div>`).join("")}</div><div class="dots">${pr.map(() => "<i></i>").join("")}</div></div>` : ""}
   <h2 class="h2">${e.tagline || pr.length ? "Full description" : "About"}</h2>
@@ -1275,9 +1290,6 @@ function closeEv(fromHistory) {
   if (psT !== null) { clearInterval(psT); psT = null; }
   const pst = document.getElementById("pst");
   if (pst) pst.querySelectorAll(".psl").forEach(x => x.onclick = null);
-  if (!fromHistory && wasOpen && history.state && history.state.event) {
-    history.back();
-  }
 }
 
 function initPS(root) {
@@ -1340,12 +1352,8 @@ function eventUrl(id) {
 }
 
 function pushEventUrl(id) {
-  if (history.state && history.state.event === id) return;
-  const u = new URL(location.href);
-  u.searchParams.delete("page");
-  u.searchParams.set("event", id);
-  try { history.pushState({ event: id }, "", u.toString()); }
-  catch (e) { console.warn("pushState failed:", e); }
+  if (curState && curState.v && curState.v.t === "event" && curState.v.id === id && !curState.sheet) return;
+  navPush({ t: "event", id });
 }
 
 async function copyText(t) {
@@ -1436,16 +1444,88 @@ function openFromUrl() {
   else toast("That event is no longer available");
 }
 
-window.addEventListener("popstate", ev => {
-  const st = ev.state || {};
-  if (st.page) {
-    closeEv(true);
-    if (st.page !== openPageKey) openPage(st.page, true);
-    return;
-  }
+/* ---------- NAVIGATION HISTORY ----------
+   Every screen change (tab, event, static page) is a history entry, so the phone's
+   back gesture and the in-app Back buttons return to the immediately previous screen.
+   Bottom sheets are history entries too, so back closes an open sheet first. */
+let curState = null;
+
+function viewUrl(v) {
+  const u = new URL(location.href);
+  u.searchParams.delete("event");
+  u.searchParams.delete("page");
+  u.hash = "";
+  if (v.t === "event") u.searchParams.set("event", v.id);
+  if (v.t === "page") u.searchParams.set("page", v.k);
+  return u.toString();
+}
+
+/* Records a new screen. Replaces a stale sheet entry instead of stacking on top of it. */
+function navPush(v) {
+  const cur = history.state || {};
+  const st = { v, i: cur.sheet ? (cur.i || 0) : (cur.i || 0) + 1 };
+  try {
+    if (cur.sheet) history.replaceState(st, "", viewUrl(v));
+    else history.pushState(st, "", viewUrl(v));
+  } catch (e) { console.warn("history update failed:", e); }
+  curState = st;
+}
+
+/* Shows whatever screen a history entry describes, without adding a new entry. */
+function applyView(v) {
+  document.querySelectorAll(".ov").forEach(o => o.remove());
+  stopScanner();
+  if (v && v.t === "event" && ALL.some(e => e.id === v.id)) { closePage(true); openEv(v.id, true); return; }
+  if (v && v.t === "page" && PAGES[v.k]) { closeEv(true); openPage(v.k, true); return; }
+  closeEv(true);
   closePage(true);
-  if (st.event) { if (st.event !== openEvId) openEv(st.event, true); }
-  else { closeEv(true); }
+  go((v && v.tab) || "home");
+}
+
+/* In-app Back buttons: go to the previous screen in the history. */
+function navBack() {
+  if (curState && (curState.i || 0) > 0) { history.back(); return; }
+  closeEv(true);
+  closePage(true);
+  document.querySelectorAll(".ov").forEach(o => o.remove());
+  stopScanner();
+  go("home");
+}
+
+/* Bottom tab bar and user-initiated tab changes. */
+function navTo(t) {
+  if ((t === "tix" || t === "org" || t === "chk") && !me) return openAuth(() => navTo(t));
+  const overlay = document.querySelector(".ov") || $("#detail").classList.contains("on") || $("#page").classList.contains("on");
+  if (t === tab && !overlay) return;
+  closeEv(true);
+  closePage(true);
+  document.querySelectorAll(".ov").forEach(o => o.remove());
+  stopScanner();
+  navPush({ t: "tab", tab: t });
+  go(t);
+}
+
+window.addEventListener("popstate", ev => {
+  const target = ev.state || {};
+  const leaving = curState || {};
+  if (leaving.sheet) {
+    const ovs = document.querySelectorAll(".ov");
+    if (ovs.length) {
+      // back closes the open sheet and stays on the screen beneath it
+      ovs[ovs.length - 1].remove();
+      curState = target;
+      return;
+    }
+    if ((target.i || 0) > 0) {
+      // the sheet was already closed by hand, so step past its empty entry
+      curState = target;
+      history.back();
+      return;
+    }
+  }
+  curState = target;
+  if (target.sheet) return;
+  applyView(target.v);
 });
 
 /* ---------- CHECKOUT URGENCY (based on real stock and event time) ---------- */
@@ -1641,7 +1721,7 @@ function buy(id) {
             }
             m.close();
             await loadAll();
-            if ($("#detail").classList.contains("on")) openEv(e.id);
+            if ($("#detail").classList.contains("on")) openEv(e.id, true);
             paymentPending({ ...tk, ...patch });
             return;
           }
@@ -1670,7 +1750,7 @@ function buy(id) {
 
           m.close();
           await loadAll();
-          if ($("#detail").classList.contains("on")) openEv(e.id);
+          if ($("#detail").classList.contains("on")) openEv(e.id, true);
           showTicket(tk, true);
         } catch (err) {
           draw();
@@ -1705,7 +1785,7 @@ function showTicket(t, fresh) {
   m.querySelector("#gift").onclick = () => giftTicket(t, m);
   m.querySelector("#dlt").onclick = () => downloadTicket(t);
   const b = m.querySelector("#vt");
-  if (b) b.onclick = () => { m.close(); closeEv(); go("tix") };
+  if (b) b.onclick = () => { m.close(); navTo("tix") };
 }
 
 /* ---------- TICKET DOWNLOADS & BACKUPS ---------- */
@@ -1968,7 +2048,7 @@ function giftTicket(t, parent) {
 function rTix() {
   const box = $("#tl");
   if (!TIX.length) {
-    box.innerHTML = `<div class="emp">${I("ticket")}<p>No tickets yet</p><button class="btn" style="margin-top:16px" onclick="go('home')">Browse events</button></div>`;
+    box.innerHTML = `<div class="emp">${I("ticket")}<p>No tickets yet</p><button class="btn" style="margin-top:16px" onclick="navTo('home')">Browse events</button></div>`;
     return;
   }
 
@@ -3409,7 +3489,7 @@ function openPage(key, fromHistory) {
   if (!p) return toast("Page not found");
   const meta = p.meta !== undefined ? p.meta : "Last updated " + POLICY_DATE;
   const box = $("#page");
-  box.innerHTML = `<div class="bkw"><button class="bk" onclick="closePage()" aria-label="Back">${I("back")}</button></div>
+  box.innerHTML = `<div class="bkw"><button class="bk" onclick="navBack()" aria-label="Back">${I("back")}<span>Back</span></button></div>
     <div class="doc">
       <h1>${p.title}</h1>
       ${meta ? `<p class="doc-meta">${meta}</p>` : ""}
@@ -3426,23 +3506,22 @@ function closePage(fromHistory) {
   const wasOpen = $("#page").classList.contains("on");
   $("#page").classList.remove("on");
   openPageKey = null;
-  if (!fromHistory && wasOpen && history.state && history.state.page) history.back();
 }
 
 function pushPageUrl(key) {
-  if (history.state && history.state.page === key) return;
-  const u = new URL(location.href);
-  u.searchParams.delete("event");
-  u.searchParams.set("page", key);
-  u.hash = "";
-  try { history.pushState({ page: key }, "", u.toString()); }
-  catch (e) { console.warn("pushState failed:", e); }
+  if (curState && curState.v && curState.v.t === "page" && curState.v.k === key && !curState.sheet) return;
+  navPush({ t: "page", k: key });
 }
 /* ==========================================================
    END STATIC PAGES
    ========================================================== */
 
 /* ---------- INIT ---------- */
+history.replaceState({ v: { t: "tab", tab: "home" }, i: 0 }, "", viewUrl({ t: "tab" }));
+curState = history.state;
+document.querySelectorAll(".pg:not(#p-home)").forEach(sec => {
+  sec.insertAdjacentHTML("afterbegin", `<div class="pgnav"><button class="navbtn" onclick="navBack()" aria-label="Back">${I("back")}<span>Back</span></button></div>`);
+});
 loadSaved();
 updateFbtn();
 const yrEl = document.getElementById("yr");
