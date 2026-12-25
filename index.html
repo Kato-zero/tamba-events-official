@@ -431,6 +431,11 @@ img{max-width:100%}
 .bk .i{width:18px;height:18px}
 .bk:active{opacity:.7}
 /* ============================== */
+
+/* ===== month / year headers on Explore ===== */
+.mhead{display:inline-block;margin:20px 0 4px;padding:6px 14px;border-radius:99px;background:var(--gl-bg-strong);border:1px solid var(--gl-edge);box-shadow:var(--gl-shadow);font-size:.85rem;font-weight:700;color:var(--ac);letter-spacing:-.01em;backdrop-filter:var(--gl-blur);-webkit-backdrop-filter:var(--gl-blur)}
+.mhead:first-child{margin-top:8px}
+/* ========================================= */
 </style>
 </head>
 <body>
@@ -502,6 +507,7 @@ img{max-width:100%}
   ✓ Plan pricing + commission now sync from settings (admin changes propagate)
   ✓ Checkout urgency: live stock per ticket type, low-stock warnings, sales-close countdown
   ✓ "Limited tickets" tag on early bird ticket types at checkout
+  ✓ Explore events grouped under month and year headers
   ✓ Phone back button returns to the previous screen (tabs, events, pages, sheets)
   ✓ Visible Back buttons on every section, event and page
   ✓ Glass (frosted) surfaces over a soft gradient, with responsive sizing from phones to tablets
@@ -1230,6 +1236,22 @@ function matchesPrice(e) {
   return true;
 }
 
+/* Groups a sorted event list by month and year, e.g. "January 2027". */
+const monthLabel = d => d ? new Date(d + "T00:00:00").toLocaleDateString("en-ZM", { month: "long", year: "numeric" }) : "Date to be confirmed";
+function monthGroups(list) {
+  const groups = [];
+  let last = null;
+  for (const e of list) {
+    const key = String(e.date || "").slice(0, 7);
+    if (!last || last.key !== key) {
+      last = { key, label: monthLabel(e.date), items: [] };
+      groups.push(last);
+    }
+    last.items.push(e);
+  }
+  return groups;
+}
+
 function rHome() {
   const ql = q.toLowerCase().trim(), filt = ql || cat || city || dateF || priceF;
   const l = ALL.filter(e => {
@@ -1246,7 +1268,9 @@ function rHome() {
     && !ended(e));
   $("#feat").innerHTML = !filt && fe.length ? `<h2 class="h2">Featured</h2><div class="car">${fe.map(fc).join("")}</div>` : "";
   $("#hl").textContent = filt ? `${l.length} result${l.length === 1 ? "" : "s"}` : "Upcoming";
-  $("#list").innerHTML = l.length ? l.map(row).join("") : `<div class="emp">${I("search")}<p>No events found</p></div>`;
+  $("#list").innerHTML = l.length
+    ? monthGroups(l).map(g => `<h3 class="mhead">${esc(g.label)}</h3>${g.items.map(row).join("")}`).join("")
+    : `<div class="emp">${I("search")}<p>No events found</p></div>`;
 }
 
 /* ---------- EVENT DETAIL ---------- */
